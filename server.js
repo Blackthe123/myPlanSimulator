@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const QRCode = require('qrcode');
+const { isRude } = require('./nickname-filter');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_URL = process.env.PUBLIC_URL || ''; // e.g. https://myplan-game.example.com
@@ -118,12 +119,20 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { top: leaderboard(), players: scores.length, prizeScore: PRIZE_SCORE });
     }
 
+    if (req.method === 'GET' && p === '/api/nickname') {
+      const nickname = cleanNickname(url.searchParams.get('name'));
+      if (!nickname) return sendJson(res, 200, { ok: false, error: 'Use letters and numbers only.' });
+      if (isRude(nickname)) return sendJson(res, 200, { ok: false, error: 'Please pick a different nickname.' });
+      return sendJson(res, 200, { ok: true, nickname });
+    }
+
     if (req.method === 'POST' && p === '/api/scores') {
       const body = await readBody(req);
       const nickname = cleanNickname(body.nickname);
       const score = Math.round(Number(body.score));
       const deviceId = String(body.deviceId || '').slice(0, 64);
       if (!nickname) return sendJson(res, 400, { error: 'Please enter a nickname.' });
+      if (isRude(nickname)) return sendJson(res, 400, { error: 'Please pick a different nickname.' });
       if (!Number.isFinite(score) || score < 0 || score > MAX_SCORE) {
         return sendJson(res, 400, { error: 'Score out of range.' });
       }
