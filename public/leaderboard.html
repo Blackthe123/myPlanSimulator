@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>myPlan Simulator: Leaderboard</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #1d2433; color: #fff; display: grid; grid-template-columns: 1fr 30vw; }
+    .board { padding: 4vh 4vw; display: flex; flex-direction: column; }
+    h1 { font-size: 5vh; margin: 0 0 1vh; }
+    h1 span { color: #ffd600; }
+    .sub { font-size: 2.4vh; color: #b8c0d0; margin-bottom: 3vh; }
+    ol { list-style: none; margin: 0; padding: 0; flex: 1; display: grid; grid-template-rows: repeat(10, 1fr); gap: 1vh; }
+    li { display: grid; grid-template-columns: 8vh 1fr auto; align-items: center; background: rgba(255,255,255,.07); border-radius: 1vh; padding: 0 2vw; font-size: 3.4vh; transition: background .6s; }
+    li.new { background: rgba(255,214,0,.35); }
+    li .rank { font-weight: 800; color: #ffd600; }
+    li .score { font-weight: 700; font-variant-numeric: tabular-nums; }
+    li.prize .score::after { content: " ★"; color: #ffd600; }
+    li.empty { color: #6d7587; }
+    aside { background: #fff; color: #1d2433; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3vh 2vw; text-align: center; }
+    aside img { width: 100%; max-width: 40vh; }
+    aside h2 { font-size: 4vh; margin: 0 0 2vh; }
+    aside p { font-size: 2.4vh; margin: 1vh 0; }
+    .players { margin-top: 2vh; color: #5d6677; }
+  </style>
+</head>
+<body>
+  <section class="board">
+    <h1>my<span>Plan</span> Simulator: Top 10</h1>
+    <div class="sub">★ = prize winner (<span id="prize">2500</span>+ points)</div>
+    <ol id="list"></ol>
+  </section>
+  <aside>
+    <h2>Scan to play!</h2>
+    <img src="/qr.svg" alt="QR code to play the game">
+    <p>Four challenges. Plan your degree.</p>
+    <p><strong>Win a prize!</strong></p>
+    <p class="players" id="players"></p>
+  </aside>
+  <script>
+    let last = new Map();
+    async function refresh() {
+      try {
+        const data = await (await fetch('/api/leaderboard', { cache: 'no-store' })).json();
+        document.getElementById('prize').textContent = data.prizeScore;
+        document.getElementById('players').textContent = data.players + ' players so far';
+        const list = document.getElementById('list');
+        list.innerHTML = '';
+        const seen = new Map();
+        for (let i = 0; i < 10; i++) {
+          const row = data.top[i];
+          const li = document.createElement('li');
+          if (!row) {
+            li.className = 'empty';
+            li.innerHTML = `<span class="rank">${i + 1}</span><span>-</span><span></span>`;
+          } else {
+            const key = row.nickname + '|' + row.score;
+            seen.set(key, true);
+            if (last.size && !last.has(key)) li.classList.add('new');
+            if (row.score >= data.prizeScore) li.classList.add('prize');
+            li.innerHTML = `<span class="rank">${row.rank}</span><span class="nick"></span><span class="score">${row.score}</span>`;
+            li.querySelector('.nick').textContent = row.nickname;
+          }
+          list.appendChild(li);
+        }
+        last = seen;
+      } catch (e) { /* keep the last board on screen */ }
+    }
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>

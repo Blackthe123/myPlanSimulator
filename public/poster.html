@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>myPlan Simulator: QR poster</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; color: #1d2433; }
+    .page { max-width: 180mm; margin: 0 auto; padding: 15mm 10mm; }
+    h1 { font-size: 40px; margin: 0; }
+    h1 span { background: #ffd600; padding: 0 8px; }
+    p { font-size: 22px; }
+    img { width: 120mm; max-width: 100%; margin: 10mm 0; }
+    .url { font-size: 16px; color: #5d6677; word-break: break-all; }
+    @media print { @page { size: A4; margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <h1>Can you <span>plan your degree?</span></h1>
+    <p>Play the myPlan Simulator. Score big and win a prize!</p>
+    <img src="/qr.svg" alt="QR code to play the game">
+    <p><strong>Scan with your phone camera</strong></p>
+    <p class="url" id="url"></p>
+  </div>
+  <script>
+    fetch('/api/config').then((r) => r.json()).then((c) => (document.getElementById('url').textContent = c.gameUrl));
+  </script>
+</body>
+</html>

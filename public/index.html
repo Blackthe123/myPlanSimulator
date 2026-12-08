@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>myPlan Simulator</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="topbar"><strong>myPlan</strong> <span>Simulator</span></div>
+
+  <main id="screen-start" class="card" hidden>
+    <h1>Can you plan your degree?</h1>
+    <p>Four quick challenges in a practice version of myPlan for Electrical Engineering. Score points for how far you get and how fast.</p>
+    <p>Score <strong id="prize-score">2500</strong>+ points to win a prize. The top 10 go on the leaderboard at our stall.</p>
+    <form id="start-form">
+      <label for="nickname">Your nickname</label>
+      <input id="nickname" maxlength="16" autocomplete="off" placeholder="e.g. SparkyEE" required>
+      <button type="submit" class="primary">Start</button>
+    </form>
+    <p class="small">One play per phone. We only keep your nickname and score.</p>
+  </main>
+
+  <main id="screen-play" hidden>
+    <div class="card challenge-head">
+      <div class="row"><span id="ch-count"></span><span id="timer"></span></div>
+      <h2 id="ch-title"></h2>
+      <p id="ch-story"></p>
+      <p class="goal"><strong>Goal:</strong> <span id="ch-goal"></span></p>
+      <div class="progress"><div id="progress-bar"></div></div>
+    </div>
+    <p id="hint" class="hint"></p>
+    <div id="periods"></div>
+    <section id="pool-wrap" class="period pool">
+      <header><span>Course list</span></header>
+      <div id="pool" class="course-list"></div>
+    </section>
+    <button id="btn-submit" class="primary sticky">I'm done</button>
+  </main>
+
+  <main id="screen-result" class="card center" hidden>
+    <h2 id="res-title"></h2>
+    <p id="res-points" class="big"></p>
+    <p id="res-detail"></p>
+    <p id="res-total"></p>
+    <button id="btn-next" class="primary"></button>
+  </main>
+
+  <main id="screen-final" class="card center" hidden>
+    <h2>Your score</h2>
+    <p id="final-score" class="big"></p>
+    <p id="final-status"></p>
+    <div id="prize" class="prize" hidden>
+      <h3>You won a prize!</h3>
+      <p>Show this code to an ambassador at the stall:</p>
+      <p id="prize-code" class="code-big"></p>
+    </div>
+  </main>
+
+  <script src="/challenges.js"></script>
+  <script src="/game.js"></script>
+</body>
+</html>
