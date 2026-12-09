@@ -1,14 +1,30 @@
-// Game logic: a copy of myPlan's Plan your Path and Courses pages, checks, scoring and screens.
-(function () {
-  const COURSES = window.COURSES;
-  const PERIODS = window.PERIODS;
-  const CHALLENGES = window.CHALLENGES;
+// Game screens: a copy of myPlan's Plan your Path and Courses pages.
+// The phone shows tags and progress as you play, but it does not decide your score: it
+// records what you do and sends that to the submit-score Edge Function, which replays it
+// against the same rules (shared/rules.js) and works out the points.
+import { COURSES, PERIODS, CHALLENGES, SCORING } from './shared/game-data.js';
+import * as rules from './shared/rules.js';
 
-  const PROGRESS_POINTS = 700;
-  const SPEED_POINTS = 300;
-  const SPEED_WINDOW_S = 180;
-  const TRAP_PENALTY = 50;
+{
+  const { TRAP_PENALTY } = SCORING;
   const PREREQ_DELAY_MS = 600;
+  const CONFIG = window.MPS_CONFIG || {};
+
+  // Calls an Edge Function. Throws with the server's message if it says no.
+  async function api(name, body) {
+    const base = (CONFIG.supabaseUrl || location.origin).replace(/\/$/, '');
+    const res = await fetch(`${base}/functions/v1/${name}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: CONFIG.supabaseKey || '' },
+      body: JSON.stringify(body),
+    });
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {}
+    if (!res.ok) throw new Error(data.error || 'Could not reach the game server.');
+    return data;
+  }
   const PROGRAM = 'Electrical Engineering (Honours) [3707]';
 
   const $ = (sel) => document.querySelector(sel);
@@ -76,8 +92,11 @@
   let opened = new Set();  // empty semester slots the player has opened
   let collapsed = new Set(); // collapsed years
   let startedAt = 0;
-  let startValid = 0;
   let penalties = 0;
+  let sessionId = null;
+  let actions = [];        // what the player did in this challenge, sent to the server
+  let finalResult = null;
+  let busy = false;
   let timerId = null;
   const results = [];
 
@@ -87,28 +106,20 @@
   let cCleared = false;
   let bannerClosed = false;
 
-  // ---------- rules ----------
-  const order = () => ch.periods.map(([id]) => id);
-  const periodOf = (code) => Object.keys(plan).find((p) => plan[p].includes(code)) || null;
-  const uocIn = (pid) => plan[pid].reduce((sum, c) => sum + COURSES[c].uoc, 0);
-  const maxOf = (pid) => (ch.periods.find(([id]) => id === pid) || [])[1];
-  const openPeriods = () => order().filter((id) => !PERIODS[id].past && !PERIODS[id].closed);
+  // ---------- rules (shared with the server: shared/rules.js) ----------
+  const order = () => rules.order(ch);
+  const periodOf = (code) => rules.periodOf(plan, code);
+  const uocIn = (pid) => rules.uocIn(plan, pid);
+  const maxOf = (pid) => rules.maxOf(ch, pid);
+  const openPeriods = () => rules.openPeriods(ch);
+  const isOffered = (code, pid) => rules.isOffered(ch, code, pid);
+  const prereqMet = (code, pid) => rules.prereqMet(ch, plan, code, pid);
+  const evaluate = () => rules.evaluate(ch, plan);
+  const speedBonus = rules.speedBonus;
 
-  function isOffered(code, pid) {
-    if (PERIODS[pid].closed) return false;
-    const list = ch.offered && ch.offered[code];
-    return !list || list.includes(pid);
-  }
-
-  function prereqMet(code, pid) {
-    const ord = order();
-    return (COURSES[code].prereqs || []).every((group) =>
-      group.some((pre) => {
-        if ((ch.completed || []).includes(pre) && (!periodOf(pre) || PERIODS[periodOf(pre)].past)) return true;
-        const at = periodOf(pre);
-        return at && ord.indexOf(at) < ord.indexOf(pid);
-      })
-    );
+  // Records a change to the plan, with the time since the challenge opened.
+  function log(type, fields) {
+    actions.push({ t: Math.max(0, Date.now() - startedAt), type, ...fields });
   }
 
   // Red tags for a course in the plan.
@@ -118,24 +129,6 @@
     if (!pending.has(code) && !prereqMet(code, pid)) tags.push('Prereqs Or Coreqs Missing');
     if (!isOffered(code, pid)) tags.push('Not Offered');
     return tags;
-  }
-
-  function evaluate() {
-    const over = ch.periods.filter(([id, max]) => !PERIODS[id].past && uocIn(id) > max).map(([id]) => id);
-    let valid = 0;
-    let redTags = 0;
-    Object.keys(plan).forEach((pid) =>
-      plan[pid].forEach((code) => {
-        // Score on the real state, even while a tag is still "loading".
-        const bad = PERIODS[pid].past ? false : !prereqMet(code, pid) || !isOffered(code, pid);
-        if (bad) redTags += 1;
-        if (ch.required.includes(code) && !bad && !over.includes(pid)) valid += 1;
-      })
-    );
-    const extras = Object.values(plan).flat().filter((c) => !ch.required.includes(c) && !(ch.completed || []).includes(c)).length;
-    const room = ch.required.length - startValid;
-    const progress = room <= 0 ? 1 : Math.max(0, Math.min(1, (valid - extras - startValid) / room));
-    return { over, valid, extras, redTags, progress, done: progress === 1 && redTags === 0 && over.length === 0 };
   }
 
   // ---------- rendering ----------
@@ -484,6 +477,7 @@
   // ---------- actions ----------
   function tryAdd(code, pid) {
     const doAdd = () => {
+      log('add', { code, to: pid });
       plan[pid].push(code);
       addingTo = null;
       landed(code);
@@ -514,6 +508,7 @@
   function askRemove(code, pid) {
     if (PERIODS[pid].past) return restricted('Course cannot be removed from a past term.');
     confirmBox(`Are you sure you want to remove ${code}?`, () => {
+      log('remove', { code, from: pid });
       plan[pid] = plan[pid].filter((c) => c !== code);
       render();
       toast(`${code} removed from ${PERIODS[pid].label}`);
@@ -525,6 +520,7 @@
     if (PERIODS[from].past) return restricted('Course cannot be moved out of a past term.');
     if (PERIODS[to].past) return restricted('Course cannot be moved into a past term.');
     const go = () => {
+      log('move', { code, from, to });
       plan[from] = plan[from].filter((c) => c !== code);
       plan[to].push(code);
       opened.add(to);
@@ -609,6 +605,7 @@
   }
 
   function restricted(text) {
+    if (ch) log('restricted');
     trap();
     $('#restricted-text').textContent = text;
     $('#restricted').hidden = false;
@@ -866,10 +863,20 @@
   }
 
   // ---------- flow ----------
-  function startChallenge() {
+  async function startChallenge(next) {
+    if (busy) return;
+    busy = true;
+    try {
+      await api('start-game', { op: 'begin', sessionId, challenge: next });
+    } catch (err) {
+      busy = false;
+      return toast(err.message);
+    }
+    busy = false;
+    index = next;
     ch = CHALLENGES[index];
-    plan = {};
-    ch.periods.forEach(([pid]) => (plan[pid] = [...((ch.start || {})[pid] || [])]));
+    plan = rules.startPlan(ch);
+    actions = [];
     pending = new Set();
     opened = new Set();
     addingTo = null;
@@ -889,8 +896,6 @@
     $('#penalty').hidden = true;
     $('#brief-more').hidden = false;
     $('#brief-toggle').textContent = 'Hide goal ▴';
-    startValid = 0;
-    startValid = evaluate().valid;
     startedAt = Date.now();
     clearInterval(timerId);
     timerId = setInterval(tick, 250);
@@ -899,58 +904,49 @@
     render();
   }
 
-  function speedBonus(seconds) {
-    // Each second costs a little more than the one before: 30 s keeps ~292, 90 s ~225, 180 s 0.
-    const share = Math.max(0, 1 - Math.pow(seconds / SPEED_WINDOW_S, 2));
-    return Math.round(SPEED_POINTS * share);
-  }
-
   function tick() {
     const s = Math.floor((Date.now() - startedAt) / 1000);
     $('#timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · speed +${speedBonus(s)}`;
   }
 
-  function submitChallenge() {
+  // Sends what the player did to the server, which works out the points.
+  async function submitChallenge() {
+    if (busy) return;
+    busy = true;
     clearInterval(timerId);
-    const ev = evaluate();
-    const seconds = Math.round((Date.now() - startedAt) / 1000);
-    const progressPts = Math.round(PROGRESS_POINTS * ev.progress);
-    const bonus = Math.round(speedBonus(seconds) * ev.progress);
-    const points = Math.max(0, progressPts + bonus - penalties);
-    results.push({ title: ch.title, progress: ev.progress, seconds, points });
+    toast('Checking your plan...', true);
+    let r;
+    try {
+      r = await api('submit-score', { sessionId, challenge: index, actions });
+    } catch (err) {
+      busy = false;
+      timerId = setInterval(tick, 250);
+      return toast(err.message + ' Tap "I\'m done" to try again.');
+    }
+    busy = false;
+    results.push(r);
+    if (r.final) {
+      finalResult = r.final;
+      localStorage.setItem('mps-result', JSON.stringify(r.final));
+    }
 
-    $('#res-title').textContent = ev.done ? 'Nailed it!' : ev.progress > 0 ? 'Partly there' : 'Not quite';
-    $('#res-points').textContent = `+${points} points`;
+    $('#res-title').textContent = r.done ? 'Nailed it!' : r.progress > 0 ? 'Partly there' : 'Not quite';
+    $('#res-points').textContent = `+${r.points} points`;
     $('#res-detail').innerHTML =
-      `Goal: ${Math.round(ev.progress * 100)}% → ${progressPts}<br>` +
-      `Speed (${seconds} s): ${bonus}` +
-      (penalties ? `<br>Traps: −${penalties}` : '');
-    $('#res-total').textContent = `Total so far: ${total()} points`;
+      `Goal: ${Math.round(r.progress * 100)}% → ${r.progressPts}<br>` +
+      `Speed (${r.seconds} s): ${r.bonus}` +
+      (r.penalties ? `<br>Traps: −${r.penalties}` : '');
+    $('#res-total').textContent = `Total so far: ${r.total} points`;
     $('#btn-next').textContent = index + 1 < CHALLENGES.length ? 'Next challenge' : 'See my score';
     ch = null;
     show('result');
     setPage(page);
   }
 
-  const total = () => results.reduce((s, r) => s + r.points, 0);
-
-  async function finish() {
+  function finish() {
     show('final');
-    $('#final-score').textContent = `${total()} points`;
-    $('#final-status').textContent = 'Saving your score...';
-    try {
-      const res = await fetch('/api/scores', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname, score: total(), deviceId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not save');
-      localStorage.setItem('mps-result', JSON.stringify(data));
-      showFinal(data);
-    } catch (err) {
-      $('#final-status').textContent = 'Could not save your score. Show this screen to an ambassador.';
-    }
+    if (finalResult) showFinal(finalResult);
+    else $('#final-status').textContent = 'Could not save your score. Show this screen to an ambassador.';
   }
 
   function showFinal(data) {
@@ -971,15 +967,11 @@
     $('#indexed').textContent = fmt(new Date(now - 3600e3));
     wire();
 
-    try {
-      const cfg = await (await fetch('/api/config')).json();
-      $('#prize-score').textContent = cfg.prizeScore;
-    } catch {}
+    $('#prize-score').textContent = SCORING.PRIZE_SCORE;
 
     $('#btn-submit').onclick = () => confirmBox('Submit this challenge? You cannot come back to it.', submitChallenge);
     $('#btn-next').onclick = () => {
-      index += 1;
-      if (index < CHALLENGES.length) startChallenge();
+      if (index + 1 < CHALLENGES.length) startChallenge(index + 1);
       else finish();
     };
 
@@ -994,23 +986,32 @@
     $('#start-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = $('#nickname').value.trim();
-      if (!name) return;
+      if (!name || busy) return;
+      $('#nick-error').textContent = '';
+      let d;
+      busy = true;
       try {
-        const r = await fetch('/api/nickname?name=' + encodeURIComponent(name));
-        const d = await r.json();
-        if (!d.ok) {
-          $('#nick-error').textContent = d.error;
-          return;
-        }
-      } catch {}
-      nickname = name;
+        d = await api('start-game', { op: 'start', nickname: name, deviceId });
+      } catch (err) {
+        $('#nick-error').textContent = err.message;
+        return;
+      } finally {
+        busy = false;
+      }
+      if (d.alreadyPlayed) {
+        localStorage.setItem('mps-result', JSON.stringify(d));
+        show('final');
+        return showFinal(d);
+      }
+      sessionId = d.sessionId;
+      nickname = d.nickname;
       $('#avatar').textContent = name.slice(0, 2).toUpperCase();
       index = 0;
-      startChallenge();
+      startChallenge(0);
     });
     show('start');
     setPage('plan');
   }
 
   init();
-})();
+}

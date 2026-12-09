@@ -18,12 +18,13 @@
   <div class="page">
     <h1>Can you <span>plan your degree?</span></h1>
     <p>Play the myPlan Simulator. Score big and win a prize!</p>
-    <img src="/qr.svg" alt="QR code to play the game">
+    <img src="qr.svg" alt="QR code to play the game">
     <p><strong>Scan with your phone camera</strong></p>
     <p class="url" id="url"></p>
   </div>
+  <script src="config.js"></script>
   <script>
-    fetch('/api/config').then((r) => r.json()).then((c) => (document.getElementById('url').textContent = c.gameUrl));
+    document.getElementById('url').textContent = (window.MPS_CONFIG || {}).gameUrl || '';
   </script>
 </body>
 </html>

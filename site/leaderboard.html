@@ -33,33 +33,49 @@
   </section>
   <aside>
     <h2>Scan to play!</h2>
-    <img src="/qr.svg" alt="QR code to play the game">
+    <img src="qr.svg" alt="QR code to play the game">
     <p>Four challenges. Plan your degree.</p>
     <p><strong>Win a prize!</strong></p>
     <p class="players" id="players"></p>
   </aside>
-  <script>
+  <script src="config.js"></script>
+  <!-- Supabase's library, only for live updates. If it can't load, the board still refreshes every few seconds. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="module">
+    import { SCORING } from './shared/game-data.js';
+    const CONFIG = window.MPS_CONFIG || {};
+    const base = (CONFIG.supabaseUrl || location.origin).replace(/\/$/, '');
+    const key = CONFIG.supabaseKey || '';
+    // Old-style keys are tokens (eyJ...) and also go in Authorization; new publishable keys don't.
+    const headers = { apikey: key, ...(key.startsWith('eyJ') ? { Authorization: 'Bearer ' + key } : {}) };
+    document.getElementById('prize').textContent = SCORING.PRIZE_SCORE;
+
     let last = new Map();
     async function refresh() {
       try {
-        const data = await (await fetch('/api/leaderboard', { cache: 'no-store' })).json();
-        document.getElementById('prize').textContent = data.prizeScore;
-        document.getElementById('players').textContent = data.players + ' players so far';
+        const res = await fetch(
+          `${base}/rest/v1/scores?select=nickname,score,finished_at&order=score.desc,finished_at.asc&limit=10`,
+          { headers: { ...headers, Prefer: 'count=exact' }, cache: 'no-store' }
+        );
+        if (!res.ok) throw new Error(res.status);
+        const top = await res.json();
+        const players = Number((res.headers.get('content-range') || '').split('/')[1]) || top.length;
+        document.getElementById('players').textContent = players + ' players so far';
         const list = document.getElementById('list');
         list.innerHTML = '';
         const seen = new Map();
         for (let i = 0; i < 10; i++) {
-          const row = data.top[i];
+          const row = top[i];
           const li = document.createElement('li');
           if (!row) {
             li.className = 'empty';
             li.innerHTML = `<span class="rank">${i + 1}</span><span>-</span><span></span>`;
           } else {
-            const key = row.nickname + '|' + row.score;
-            seen.set(key, true);
-            if (last.size && !last.has(key)) li.classList.add('new');
-            if (row.score >= data.prizeScore) li.classList.add('prize');
-            li.innerHTML = `<span class="rank">${row.rank}</span><span class="nick"></span><span class="score">${row.score}</span>`;
+            const k = row.nickname + '|' + row.score + '|' + row.finished_at;
+            seen.set(k, true);
+            if (last.size && !last.has(k)) li.classList.add('new');
+            if (row.score >= SCORING.PRIZE_SCORE) li.classList.add('prize');
+            li.innerHTML = `<span class="rank">${i + 1}</span><span class="nick"></span><span class="score">${row.score}</span>`;
             li.querySelector('.nick').textContent = row.nickname;
           }
           list.appendChild(li);
@@ -67,8 +83,29 @@
         last = seen;
       } catch (e) { /* keep the last board on screen */ }
     }
+
+    // Live: Supabase Realtime tells us the moment a score is saved. Backup: refresh every
+    // 5 seconds until live updates connect, then every 30 seconds.
+    let live = false;
+    if (window.supabase && CONFIG.supabaseUrl) {
+      const client = window.supabase.createClient(CONFIG.supabaseUrl, key);
+      client
+        .channel('scores')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'scores' }, refresh)
+        .subscribe((status) => {
+          live = status === 'SUBSCRIBED';
+          if (live) refresh();
+        });
+    }
+    let since = 0;
+    setInterval(() => {
+      since += 5;
+      if (!live || since >= 30) {
+        since = 0;
+        refresh();
+      }
+    }, 5000);
     refresh();
-    setInterval(refresh, 3000);
   </script>
 </body>
 </html>

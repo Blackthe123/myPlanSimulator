@@ -1,0 +1,5 @@
+{
+  "supabaseUrl": "https://YOUR-PROJECT-REF.supabase.co",
+  "supabaseKey": "YOUR-PUBLISHABLE-OR-ANON-KEY",
+  "gameUrl": "https://blackthe123.github.io/myPlanSimulator/"
+}
