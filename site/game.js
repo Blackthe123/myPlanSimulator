@@ -185,7 +185,10 @@ import * as rules from './shared/rules.js';
       else later += u;
     });
     const placed = Object.values(plan).flat();
-    const left = ch.required.filter((c) => !placed.includes(c)).reduce((s, c) => s + COURSES[c].uoc, 0);
+    const left = rules
+      .requiredGroups(ch)
+      .filter((g) => !g.some((c) => placed.includes(c)))
+      .reduce((s, g) => s + COURSES[g[0]].uoc, 0);
     const seg = (cls, n) => `<i class="${cls}" style="flex-grow:${n}"></i>`;
     return `<section class="panel pcard">
       <div class="ptop">
@@ -261,7 +264,7 @@ import * as rules from './shared/rules.js';
     const n = plan[pid].length;
     const u = uocIn(pid);
     // Empty semesters show as a dashed slot, as in myPlan, until opened.
-    if (!T.past && !T.closed && !n && pid.startsWith('S') && !opened.has(pid) && addingTo !== pid && menuFor !== pid)
+    if (!T.past && !T.closed && !n && pid.startsWith('S') && !(ch.placeholders && ch.placeholders[pid]) && !opened.has(pid) && addingTo !== pid && menuFor !== pid)
       return `<button class="term slot" type="button" data-pid="${pid}" data-act="slot">+ ${T.label}</button>`;
 
     const cls = 'term' + (T.closed ? ' closed' : '') + (ev.over.includes(pid) ? ' over' : '');
@@ -633,16 +636,16 @@ import * as rules from './shared/rules.js';
     const c = COURSES[code];
     const pid = periodOf(code);
     const runs = order().filter((id) => !PERIODS[id].past && isOffered(code, id));
-    const groups = c.prereqs || [];
-    const prereqHtml = groups.length
-      ? groups
-          .map((g) => {
-            const met = g.some((pre) => (ch.completed || []).includes(pre));
-            const label = g.length > 1 ? `Satisfy any one of ${g.length} options: ` : '';
-            return `<li>${label}${g.join(' or ')}${met ? ' <span class="ok">✓ Completed</span>' : ''}</li>`;
-          })
-          .join('')
-      : '<li>None</li>';
+    const groupHtml = (groups, note) =>
+      groups
+        .map((g) => {
+          const met = g.some((pre) => (ch.completed || []).includes(pre));
+          const label = g.length > 1 ? `Satisfy any one of ${g.length} options: ` : '';
+          return `<li>${note}${label}${g.join(' or ')}${met ? ' <span class="ok">✓ Completed</span>' : ''}</li>`;
+        })
+        .join('');
+    const prereqHtml =
+      groupHtml(c.prereqs || [], '') + groupHtml(c.coreqs || [], 'Co-requisite (same term or earlier): ') || '<li>None</li>';
     const opt = (ids, sel) => ids.map((id) => `<option value="${id}"${id === sel ? ' selected' : ''}>${PERIODS[id].label}</option>`).join('');
     let actions;
     if (pid) {

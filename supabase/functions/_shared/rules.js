@@ -23,28 +23,40 @@ export function isOffered(ch, code, pid) {
   return !list || list.includes(pid);
 }
 
+// Prerequisites must be done or planned in an earlier period. Co-requisites may also be
+// in the same period.
 export function prereqMet(ch, plan, code, pid) {
   const ord = order(ch);
-  return (COURSES[code].prereqs || []).every((group) =>
-    group.some((pre) => {
-      const at = periodOf(plan, pre);
-      if ((ch.completed || []).includes(pre) && (!at || PERIODS[at].past)) return true;
-      return at && ord.indexOf(at) < ord.indexOf(pid);
-    })
-  );
+  const met = (groups, sameOk) =>
+    (groups || []).every((group) =>
+      group.some((pre) => {
+        const at = periodOf(plan, pre);
+        if ((ch.completed || []).includes(pre) && (!at || PERIODS[at].past)) return true;
+        if (!at) return false;
+        const gap = ord.indexOf(pid) - ord.indexOf(at);
+        return sameOk ? gap >= 0 : gap > 0;
+      })
+    );
+  return met(COURSES[code].prereqs, false) && met(COURSES[code].coreqs, true);
 }
+
+// A challenge's required courses as groups: 'MATH1131' or ['MATH1131', 'MATH1141'] (either one).
+export const requiredGroups = (ch) => ch.required.map((r) => (Array.isArray(r) ? r : [r]));
+const isRequired = (ch, code) => requiredGroups(ch).some((g) => g.includes(code));
 
 function count(ch, plan) {
   const over = ch.periods.filter(([id, max]) => !PERIODS[id].past && uocIn(plan, id) > max).map(([id]) => id);
-  let valid = 0;
   let redTags = 0;
+  const good = new Set();
   Object.keys(plan).forEach((pid) =>
     plan[pid].forEach((code) => {
       const bad = PERIODS[pid].past ? false : !prereqMet(ch, plan, code, pid) || !isOffered(ch, code, pid);
       if (bad) redTags += 1;
-      if (ch.required.includes(code) && !bad && !over.includes(pid)) valid += 1;
+      if (!bad && !over.includes(pid)) good.add(code);
     })
   );
+  // Each required group counts once, however many of its options are in the plan.
+  const valid = requiredGroups(ch).filter((g) => g.some((c) => good.has(c))).length;
   return { over, valid, redTags };
 }
 
@@ -53,9 +65,11 @@ function count(ch, plan) {
 export function evaluate(ch, plan) {
   const startValid = count(ch, startPlan(ch)).valid;
   const { over, valid, redTags } = count(ch, plan);
-  const extras = Object.values(plan)
-    .flat()
-    .filter((c) => !ch.required.includes(c) && !(ch.completed || []).includes(c)).length;
+  const placed = Object.values(plan).flat();
+  // Extras: courses the goal doesn't need, and a second option from the same group
+  // (e.g. both MATH1131 and MATH1141).
+  const doubles = requiredGroups(ch).reduce((n, g) => n + Math.max(0, g.filter((c) => placed.includes(c)).length - 1), 0);
+  const extras = placed.filter((c) => !isRequired(ch, c) && !(ch.completed || []).includes(c)).length + doubles;
   const room = ch.required.length - startValid;
   const progress = room <= 0 ? 1 : Math.max(0, Math.min(1, (valid - extras - startValid) / room));
   return { over, valid, extras, redTags, progress, done: progress === 1 && redTags === 0 && over.length === 0 };

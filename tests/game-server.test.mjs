@@ -81,15 +81,26 @@ test('actions timed after the challenge was submitted are refused', async () => 
 test('made-up moves are refused', async () => {
   const { game, wait } = setup();
   const cases = [
-    [{ t: 1000, type: 'add', code: 'MATH1131', to: 'T3-2026' }], // past term
-    [{ t: 1000, type: 'add', code: 'FAKE9999', to: 'T1-2027' }], // no such course
-    [{ t: 1000, type: 'remove', code: 'SCIF0000', from: 'T3-2026' }], // past term
-    [{ t: 1000, type: 'add', code: 'MATH1131', to: 'T1-2027' }, { t: 2000, type: 'add', code: 'MATH1131', to: 'T2-2027' }], // twice
+    [{ t: 1000, type: 'add', code: 'FAKE9999', to: 'T1-2025' }], // no such course
+    [{ t: 1000, type: 'add', code: 'MATH1131', to: 'S1-2028' }], // period not in this challenge
+    [{ t: 1000, type: 'add', code: 'MATH1131', to: 'T1-2025' }, { t: 2000, type: 'add', code: 'MATH1131', to: 'T2-2025' }], // twice
+    [{ t: 1000, type: 'remove', code: 'ELEC1111', from: 'T1-2025' }], // not in the plan
     [{ t: 1000, type: 'teleport' }],
   ];
   for (const [n, actions] of cases.entries()) {
     const id = await newGame(game, `device-bad-${n}`);
     await assert.rejects(play(game, wait, id, 0, actions), /not possible/);
+  }
+  // Challenge 2 has a past term: nothing can be added to it or taken out of it.
+  const pastCases = [
+    [{ t: 1000, type: 'add', code: 'ELEC1111', to: 'T1-2025-done' }],
+    [{ t: 1000, type: 'remove', code: 'DESN1000', from: 'T1-2025-done' }],
+    [{ t: 1000, type: 'move', code: 'MATH1131', from: 'T1-2025-done', to: 'T2-2025' }],
+  ];
+  for (const [n, actions] of pastCases.entries()) {
+    const id = await newGame(game, `device-past-${n}`);
+    await play(game, wait, id, 0, []);
+    await assert.rejects(play(game, wait, id, 1, actions), /not possible/);
   }
 });
 
@@ -117,8 +128,8 @@ test('traps cost points: not-offered adds are spotted by the server', async () =
   const { game, wait } = setup();
   const id = await newGame(game);
   const actions = [...timed(SOLUTIONS[0], 15000), { t: 16000, type: 'restricted' }];
-  actions.push({ t: 17000, type: 'move', code: 'ELEC1112', from: 'T3-2027', to: 'T1-2027' }); // not offered in T1
-  actions.push({ t: 18000, type: 'move', code: 'ELEC1112', from: 'T1-2027', to: 'T3-2027' });
+  actions.push({ t: 17000, type: 'move', code: 'DESN1000', from: 'T1-2025', to: 'T2-2025' }); // not offered in T2
+  actions.push({ t: 18000, type: 'move', code: 'DESN1000', from: 'T2-2025', to: 'T1-2025' });
   const r = await play(game, wait, id, 0, actions);
   assert.equal(r.penalties, 100);
   assert.equal(r.points, 996 - 100);
