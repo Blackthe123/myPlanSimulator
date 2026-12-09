@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>myPlan Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app">
+    <!-- Left navigation, copied from myPlan. On phones it slides in from the left. -->
+    <aside id="side" class="side" aria-label="Main menu">
+      <div class="brand">
+        <div class="logo" aria-label="myPlan Simulator">
+          <span class="crest" aria-hidden="true">mP</span>
+          <span class="wordmark">myPlan<small>SIMULATOR</small></span>
+        </div>
+        <button id="side-close" class="side-toggle" type="button" aria-label="Close menu"><span data-icon="chevLeft"></span><span data-icon="menu"></span></button>
+      </div>
+      <nav class="nav">
+        <a href="#" data-nav="home"><span data-icon="home"></span>Home</a>
+        <a href="#" data-nav="progress"><span data-icon="checkCircle"></span>Track Progress</a>
+        <a href="#" data-nav="plan"><span data-icon="aCircle"></span>Plan your Path</a>
+        <button id="explore" class="explore" type="button" aria-expanded="true">Explore <span class="caret">▼</span></button>
+        <div id="explore-list" class="sub">
+          <a href="#" data-nav="courses">Courses</a>
+          <a href="#" data-nav="pathways">Pathways</a>
+          <a href="#" data-nav="programs">Programs</a>
+        </div>
+      </nav>
+      <div class="quick">
+        <p>QUICK LINKS</p>
+        <a href="#" data-deco="Quick links open outside the game.">myUNSW</a>
+        <a href="#" data-deco="Quick links open outside the game.">UNSW Handbook</a>
+        <a href="#" data-deco="Quick links open outside the game.">myPlan Guides and FAQs</a>
+        <a href="#" data-deco="Ask an ambassador at the stall!">I need help with myPlan</a>
+      </div>
+      <div class="side-foot">
+        <p>Data refreshed: <b id="refreshed"></b></p>
+        <p>Data indexed: <b id="indexed"></b></p>
+        <p>Version: <b>Practice copy</b></p>
+        <p class="foot-mark">myPlan Simulator</p>
+      </div>
+    </aside>
+    <div id="scrim" class="scrim" hidden></div>
+
+    <div class="main">
+      <header class="top">
+        <button id="hamb" class="hamb" type="button" aria-label="Open menu"><span data-icon="menu"></span></button>
+        <h1 id="page-title">Plan your Path</h1>
+        <label class="gsearch"><span data-icon="search"></span><input id="gsearch" type="search" placeholder="search courses, programs, etc." autocomplete="off"></label>
+        <div class="top-icons">
+          <span class="ti hide-sm" data-icon="help"></span>
+          <span class="ti hide-sm" data-icon="calendar"></span>
+          <span class="ti hide-sm" data-icon="mail"></span>
+          <span class="ti bell"><span data-icon="bell"></span></span>
+          <span id="avatar" class="avatar">ME</span>
+        </div>
+      </header>
+
+      <!-- Game banner: sits above the copied page during a challenge. -->
+      <div id="brief" class="brief" hidden>
+        <div class="brief-row">
+          <div class="brief-title"><span id="ch-count"></span><b id="ch-title"></b></div>
+          <div class="brief-stats">
+            <span id="goal-progress" class="stat"></span>
+            <span id="timer" class="stat"></span>
+            <span id="penalty" class="stat penalty" hidden></span>
+          </div>
+          <button id="brief-toggle" class="brief-toggle" type="button" aria-expanded="true">Hide goal ▴</button>
+          <button id="btn-submit" class="done" type="button">I'm done</button>
+        </div>
+        <div id="brief-more" class="brief-more">
+          <p id="ch-story"></p>
+          <p class="goal"><b>Goal:</b> <span id="ch-goal"></span></p>
+        </div>
+      </div>
+
+      <div class="content">
+        <section id="screen-start" class="card intro" hidden>
+          <p class="kicker">myPlan Simulator</p>
+          <h2>Can you plan your degree?</h2>
+          <p>Four quick challenges in a practice copy of myPlan for Electrical Engineering. Score points for finishing each goal, and more for finishing fast. Watch out for traps: they cost points.</p>
+          <p>Score <strong id="prize-score">2500</strong>+ points to win a prize. The top 10 go on the leaderboard at our stall.</p>
+          <form id="start-form">
+            <label for="nickname">Your nickname</label>
+            <input id="nickname" maxlength="16" autocomplete="off" placeholder="e.g. SparkyEE" required>
+            <p id="nick-error" class="error"></p>
+            <button type="submit" class="primary">Start</button>
+          </form>
+          <p class="small">One play per phone. We only keep your nickname and score. The student and plans in this game are made up.</p>
+        </section>
+
+        <section id="screen-play" hidden>
+          <div id="page"></div>
+        </section>
+
+        <section id="screen-result" class="card center" hidden>
+          <h2 id="res-title"></h2>
+          <p id="res-points" class="big"></p>
+          <p id="res-detail"></p>
+          <p id="res-total"></p>
+          <button id="btn-next" class="primary" type="button"></button>
+        </section>
+
+        <section id="screen-final" class="card center" hidden>
+          <h2>Your score</h2>
+          <p id="final-score" class="big"></p>
+          <p id="final-status"></p>
+          <div id="prize" class="prize" hidden>
+            <h3>You won a prize!</h3>
+            <p>Show this code to an ambassador at the stall:</p>
+            <p id="prize-code" class="code-big"></p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <div id="restricted" class="restricted" role="alert" hidden><b>Restricted action</b><span id="restricted-text"></span></div>
+
+  <div id="confirm" class="overlay" hidden>
+    <div class="dialog" role="dialog" aria-modal="true">
+      <p id="confirm-text"></p>
+      <div class="actions"><button id="confirm-cancel" type="button">Cancel</button><button id="confirm-ok" type="button" class="ok">OK</button></div>
+    </div>
+  </div>
+
+  <!-- Course detail: a right-hand panel on laptops, a bottom sheet on phones. -->
+  <div id="detail" class="drawer-wrap" hidden>
+    <div class="drawer-scrim" data-close-detail></div>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-label="Course details">
+      <div class="drawer-top"><span data-icon="bookmark"></span><button id="detail-close" type="button" aria-label="Close" data-close-detail>×</button></div>
+      <div id="detail-body"></div>
+    </aside>
+  </div>
+
+  <script src="/challenges.js"></script>
+  <script src="/game.js"></script>
+</body>
+</html>
