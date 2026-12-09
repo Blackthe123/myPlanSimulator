@@ -1,0 +1,9 @@
+# Supabase CLI settings. Run `supabase link --project-ref YOUR-REF` before deploying.
+project_id = "myPlanSimulator"
+
+# The game has no logins, so the functions don't ask for a user token. They do their own checks.
+[functions.start-game]
+verify_jwt = false
+
+[functions.submit-score]
+verify_jwt = false
