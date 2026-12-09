@@ -12,7 +12,7 @@ function normalise(name) {
   return String(name)
     .toLowerCase()
     .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .split('')
     .map((ch) => LOOKALIKE[ch] || ch)
     .join('')
@@ -24,7 +24,6 @@ export function isRude(name) {
   const n = normalise(name);
   return BLOCKED.some((w) => n.includes(w.replace(/(.)\1+/g, '$1')));
 }
-
 
 // Keeps letters, numbers, spaces and _ . - only, at most 16 characters.
 export function cleanNickname(raw) {
