@@ -118,13 +118,25 @@ The speed bonus falls a little faster each second (30 s keeps about 292, 90 s ab
 in a past term. Prize at 2,500 points (`PRIZE_SCORE` in `game-data.js`). Ties go to whoever
 finished first. Rude nicknames are blocked (`nickname-filter.js`).
 
-## Challenges
+## Challenges: Adam's story
 
-1. **Build your first year**: add nine courses from search across Terms 1 to 3 2027.
-2. **Fix the missing prerequisite**: a plan full of red tags because ELEC1111 was skipped.
-3. **Move to semesters**: move courses out of 2028 terms that no longer run and switch to
-   the new thesis courses (start T3 2027: ELEC4120 then ELEC4121, per the EET transition draft).
-4. **Finish on time**: six courses, two per period, and only one order works.
+The four challenges follow Adam, a made-up international student on a student visa in the
+Bachelor of Engineering (Honours) in Electrical Engineering (3707), starting Term 1 2025
+(from the Courses tab of the "myPlan Simulation Game" doc). Defined in
+`supabase/functions/_shared/game-data.js`.
 
-The screen copies myPlan's Plan your Path page. Course names, offerings and UoC limits are
-**sample data**.
+1. **Adam builds his first term** (Term 1 2025): add DESN1000, ELEC1111 and MATH1131 (or MATH1141).
+2. **Adam retakes ELEC1111** (Term 2 2025): he failed it, so ELEC2141, ELEC2134 and ELEC2133 have
+   red tags. Fit ELEC1111 back in without breaking other prerequisites or the 18 UoC limit.
+3. **Adam's thesis in the new calendar** (late 2027): starting thesis in Term 3 2027 means the
+   new ELEC4120 and ELEC4121, not ELEC4951 to 4953, and nothing can stay in 2028 terms.
+4. **Adam finishes before his visa ends** (31 July 2028): ten courses across Term 3 2027,
+   Summer 2028, Semester 1 2028 (30 UoC overload) and Winter 2028. Only one schedule works:
+   `tests/one-schedule.test.mjs` tries every arrangement to prove it.
+
+The screen copies myPlan's Plan your Path page. Course names, slots and UoC follow the Courses
+tab. Prerequisites and offerings it marks "to confirm", and every 2028 offering, are
+**made up** and need checking with the EET school.
+
+**Deploying a change to the challenges:** the Edge Functions keep their own copy of the rules
+and data, so redeploy both functions after editing `game-data.js` or `rules.js`.
