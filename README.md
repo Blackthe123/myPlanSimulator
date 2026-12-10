@@ -3,7 +3,7 @@
 A short phone game for the ACT student ambassadors' stall at UNSW O-Week and Open Day.
 Students scan a QR code, play four planning challenges in a practice version of myPlan for
 Electrical Engineering, and score points for progress and speed. The top 10 show on a
-leaderboard on the stall monitor, and anyone over the prize score gets a prize code.
+leaderboard on the stall monitor, and anyone over the prize score shows their screen to an ambassador for a prize.
 
 It costs $0 to run: the pages are on **GitHub Pages** and the scores are in **Supabase** (free plan).
 

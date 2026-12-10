@@ -958,7 +958,6 @@ import * as rules from './shared/rules.js';
       ? `You have already played on this phone. Your score is ranked #${data.rank}.`
       : `You are ranked #${data.rank}. Check the leaderboard at the stall!`;
     $('#prize').hidden = !data.wonPrize;
-    if (data.wonPrize) $('#prize-code').textContent = data.prizeCode;
   }
 
   // ---------- start screen ----------
